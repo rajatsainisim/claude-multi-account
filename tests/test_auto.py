@@ -135,7 +135,7 @@ class AutoSwitchTest(unittest.TestCase):
         self.m.write_atomic(self.m.STATE, {"lastSwitch": time.time()})
         msg = self.m.auto_check("limit")
         self.assertEqual(len(self.switched), 1)
-        self.assertIn("Send your message again", msg)
+        self.assertIn("send /fork", msg)
 
     def test_threshold_100_never_switches_early(self):
         self.enable(threshold=100)

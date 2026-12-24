@@ -2,7 +2,7 @@
   "name": "claude-accounts",
   "displayName": "Account Switcher for Claude Code (unofficial)",
   "description": "Usage of all your saved Claude accounts in the status bar and a full window to switch accounts, run them in terminals and set auto-switch. Needs the claude-multi-account scripts.",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "publisher": "claude-multi-account",
   "license": "MIT",
   "engines": {

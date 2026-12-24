@@ -137,10 +137,11 @@ Off until you turn it on. It runs from Claude Code's own hooks, so no background
 - After a reply, after tool calls in a long task, and when you send a message, it checks the
   account in use, at most every 3 minutes. When the 5-hour **or** weekly usage reaches the limit
   (default 95%), it switches to the account with the most usage left and says so in the chat.
-- When a reply fails because a limit is used up, it switches at once; send the message again.
+- When a reply fails because a limit is used up, it switches at once; send `/fork` in the chat to go on.
 - It never picks an account kept out of auto-switch, one over its own limit, or one busy in a
   parallel session, and it waits 5 minutes before switching again (unless a limit was hit).
-- The running chat continues on the new account. Its first request there costs a little more,
+- Claude Code ties a chat to the account it ran on. To go on with it on the new account, send
+  `/fork` in it: a copy with the whole history continues there. Its first request there costs a little more,
   because each account has its own prompt cache.
 
 ```
@@ -257,9 +258,9 @@ claude-acct move <name> --to <ssh host> [--ssh-command '<ssh ...>']
 | `claude-acct help [topic]` | every command, or one area in detail |
 | `claude-acct` | a plain numbered list to switch (no usage; `claude-acct-pick` shows usage) |
 | `claude-acct list [--json]` | saved accounts with their plan; `*` is the account in use |
-| `claude-acct use <name>` | switch the main login; the chat continues on it |
+| `claude-acct use <name>` | switch the main login; send `/fork` in an open chat to go on with it there |
 | `claude-acct save [name]` | save the login in use now (normally automatic after a reply) |
-| `claude-acct remove <name>` | forget a saved account here (a backup is kept; nothing is logged out) |
+| `claude-acct remove <name>` | delete a saved account here (a backup is kept; nothing is logged out; not the one in use) |
 | `claude-acct current` | print the account in use |
 | `claude-acct add-token <email>` | save an account from an access token (and refresh token), read from a hidden prompt or stdin, never from the command line. For headless machines; a normal `/login` is better |
 | `claude-acct-status [--json] [--fresh \| --cached] [--active-only]` | usage of every account; `--fresh` reads again after 30 s, `--cached` never asks, `--active-only` only the account in use |

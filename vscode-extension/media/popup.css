@@ -88,6 +88,9 @@ button { cursor: pointer; }
 }
 .icon-btn:hover { background: var(--raised); color: var(--text); }
 .icon-btn svg { width: 15px; height: 15px; }
+.icon-btn.del { width: 20px; height: 18px; flex: none; color: var(--faint); }
+.icon-btn.del:hover { color: #ffb3b3; background: rgba(255, 107, 107, 0.12); }
+.icon-btn.del svg { width: 14px; height: 14px; }
 .icon-btn.spinning svg { animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -280,6 +283,7 @@ button { cursor: pointer; }
 .btn.link:hover { color: var(--text); background: transparent; text-decoration: underline; }
 .btn:disabled { opacity: 0.45; cursor: default; filter: none; }
 
+.confirm-btns { display: flex; gap: 6px; margin-left: auto; }
 .confirm {
   display: flex;
   align-items: center;

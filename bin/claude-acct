@@ -21,7 +21,8 @@
 
 Only the claude.ai login is swapped (claudeAiOauth in ~/.claude/.credentials.json and
 oauthAccount in ~/.claude.json). MCP logins, history, sessions and settings stay shared,
-so the same conversation continues after a switch.
+so a conversation can go on after a switch: send /fork in it. Claude Code ties every chat to the
+account it ran on and refuses to send it with another one; /fork continues it in a copy.
 """
 import json
 import os
@@ -44,6 +45,7 @@ except (OSError, ValueError):
     PROFILE = {}
 # saved accounts always live in the main setup, also when a hook runs inside a parallel session
 STORE = (Path(PROFILE["main_dir"]) if PROFILE else CONFIG_DIR) / "accounts"
+FORK_HINT = "To go on with an open chat on this account, send /fork in it (new chats just work)."
 
 
 def load(path):
@@ -168,9 +170,17 @@ def use(name):
         mod.release(name)  # take its newest tokens back before activating it
     target = profiles().get(name)
     oauth = target["claudeAiOauth"]
-    if not target.get("tokenOnly") and oauth.get("expiresAt", 0) > time.time() * 1000 + 60_000 and not token_account(oauth):
-        sys.exit(f"Saved login for '{name}' no longer works (signed out or revoked). "
-                 f"Log in to it again with /login, then run: claude-acct save {name}")
+    dead = False
+    if not target.get("tokenOnly"):
+        if oauth.get("expiresAt", 0) > time.time() * 1000 + 60_000:
+            dead = not token_account(oauth)
+        else:
+            # expired access token: renew it now, so a dead login is never made the live one
+            err = mod.refresh_saved(name)[1]
+            dead = bool(err) and "log in again" in err
+    if dead:
+        sys.exit(f"Saved login for '{name}' no longer works (signed out or revoked), nothing was switched. "
+                 f"Log in to it again with /login, or delete it: claude-acct remove {name}")
     if has_tokens(live()[0]):
         # keep the current account's refreshed tokens (or a fresh, unsaved /login) before overwriting
         print(f"Saved current login as {save()}")
@@ -181,6 +191,7 @@ def use(name):
     glob = load(GLOBAL)
     glob["oauthAccount"] = target["oauthAccount"]
     write_atomic(GLOBAL, glob)
+    print(FORK_HINT)
     print(f"Switched to {name} ({target['oauthAccount'].get('emailAddress')})")
 
 
@@ -289,7 +300,6 @@ def pick():
         print("Already active.")
         return
     use(target)
-    print("Done. Keep chatting in the same Claude chat; the next message uses this account.")
 
 
 # ---------------------------------------------------------------- auto-switch
@@ -451,7 +461,7 @@ def auto_check(trigger="stop", dry_run=False, force=False):
     st.update(lastSwitch=now, lastPeak=max(w, f5), active=best["name"], lastCheck=now,
               lastEvent={"at": int(now), "from": cur, "to": best["name"], "reason": why})
     save_state(st)
-    tail = " Send your message again." if limit_hit else ""
+    tail = " To go on with this chat on it, send /fork."
     return f"Auto-switch: {cur} {why}, switched to {best['name']} (week {w}%, 5h {f5}%).{tail}"
 
 
@@ -551,6 +561,29 @@ def timezone_cmd(args):
     c["timezone"] = args[0]
     save_conf(c)
     print(f"Reset times are shown in {args[0]}.")
+
+
+def remove(name):
+    """Forget a saved account: its login, its auto-switch settings and its folder mappings."""
+    name = resolve(name)
+    mod = status_module()
+    state = mod.session_state(name)
+    if state == "running":
+        sys.exit(f"{name} is in use in a parallel session; close it first.")
+    if active_local(profiles()) == name:
+        sys.exit(f"{name} is the account in use, and would be saved again after the next reply. "
+                 "Switch to another account first, then delete it.")
+    if state == "idle":
+        mod.release(name)  # leave no tokens behind in the parallel session folder
+    backup(name)  # a copy stays in .backup in case it was a mistake
+    (STORE / f"{name}.json").unlink()
+    c = conf()
+    c["disabled"] = [n for n in c["disabled"] if n != name]
+    c["thresholds"].pop(name, None)
+    if "maps" in c:
+        c["maps"] = {f: n for f, n in c["maps"].items() if n != name}
+    save_conf(c)
+    print(f"Removed {name} (a backup is in {STORE / '.backup'})")
 
 
 def set_disabled(name, disabled):
@@ -982,7 +1015,8 @@ Accounts
 
   claude-acct use <name>
       Switch Claude Code to that account. The current account's latest tokens are saved first.
-      The running chat continues; the next message goes out on the new account.
+      New chats use it at once. To go on with an open chat on it, send /fork in that chat.
+      A saved login that no longer works is refused, and the current account stays.
       <name> can be the full email or a unique start of it: claude-acct use work
 
   claude-acct save [name]
@@ -990,7 +1024,8 @@ Accounts
       /login after the next reply. Give a name to rename it.
 
   claude-acct remove <name>
-      Forget a saved account on this machine (does not log anything out).
+      Delete a saved account on this machine, with its limits and folder mappings. Does not log
+      anything out, keeps a backup. The account in use cannot be deleted: switch first.
 
   claude-acct current
       Print the active account's name.
@@ -1183,12 +1218,7 @@ def main(argv):
     elif cmd == "move":
         move_cmd(args)
     elif cmd == "remove" and args:
-        name = resolve(args[0])
-        if status_module().session_state(name) == "running":
-            sys.exit(f"{name} is in use in a parallel session; close it first.")
-        backup(name)  # a copy stays in .backup in case it was a mistake
-        (STORE / f"{name}.json").unlink()
-        print(f"Removed {name} (a backup is in {STORE / '.backup'})")
+        remove(args[0])
     else:
         print(f"Unknown command: {' '.join(argv)}\n", file=sys.stderr)
         show_help()

@@ -140,7 +140,7 @@ def main():
         sys.exit(f"{target['email']} is in use in a parallel session; close it first or pick another account.")
     rc = subprocess.call([ACCT, "use", target["name"]])
     if rc == 0:
-        print("Done. Keep chatting in the same Claude chat; the next message uses this account.")
+        print("Done. New chats use this account; in an open chat send /fork to go on with it here.")
     sys.exit(rc)
 
 

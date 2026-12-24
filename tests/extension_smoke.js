@@ -76,7 +76,7 @@ const vscode = {
     createStatusBarItem: () => item,
     createWebviewPanel: () => (panel = fakePanel()),
     createOutputChannel: () => ({ clear() { shown.out = ""; }, appendLine(s) { shown.out += s + "\n"; }, show() {}, dispose() {} }),
-    showInformationMessage: async (m, ...rest) => { shown.info.push(m); return undefined; },
+    showInformationMessage: async (m, ...rest) => { shown.info.push(m); return rest.includes(shown.click) ? shown.click : undefined; },
     showWarningMessage: async (m, ...rest) => { shown.warn.push(m); return rest.length > 1 ? warnQueue.shift() : undefined; },
     showQuickPick: async (items, opts) => { shown.lastPickTitle = opts && opts.title; const f = pickQueue.shift(); return f ? f(items) : undefined; },
     showInputBox: async (o) => { const v = inputQueue.shift(); if (v !== undefined && o.validateInput) assert.strictEqual(o.validateInput(v), null); return v; },
@@ -91,6 +91,7 @@ const vscode = {
     onDidChangeConfiguration: () => ({ dispose() {} }),
     workspaceFolders: [{ uri: { fsPath: proj } }],
   },
+  env: { clipboard: { writeText: async (s) => { shown.clip = s; } } },
   commands: {
     registerCommand: (n, f) => { registered[n] = f; return { dispose() {} }; },
     executeCommand: (c) => executed.push(c),
@@ -137,6 +138,14 @@ const setConf = (c) => fs.writeFileSync(path.join(store, ".claude-acct.conf"), J
   assert.ok(calls().includes("acct use c@x.com"), "menu switch runs claude-acct use");
   await registered["claudeAccounts.switchTo"]("c@x.com");
   assert.ok(shown.info.some((m) => m.includes("switched to c@x.com")));
+  assert.ok(shown.info.some((m) => m.includes("send /fork")), "a switch explains how to go on with an open chat");
+  assert.strictEqual(shown.clip, undefined, "clipboard untouched unless asked");
+  shown.click = "Copy /fork and go to chat";
+  await registered["claudeAccounts.switchTo"]("c@x.com");
+  await sleep(50);
+  assert.strictEqual(shown.clip, "/fork");
+  assert.ok(executed.includes("claude-vscode.focus"), "goes to the chat");
+  delete shown.click;
   await registered["claudeAccounts.switchTo"]("a@x.com");
   assert.ok(shown.info.some((m) => m.includes("already active")), "active not switched");
 
@@ -166,12 +175,12 @@ const setConf = (c) => fs.writeFileSync(path.join(store, ".claude-acct.conf"), J
   pickQueue.push(byAccount("c@x.com"), byLabel("Kept out"));
   await registered["claudeAccounts.accountSettings"]();
   assert.ok(calls().includes("acct enable c@x.com"), "allow again");
-  pickQueue.push(byAccount("d@x.com"), byLabel("Forget"));
+  pickQueue.push(byAccount("d@x.com"), byLabel("Delete this account"));
   warnQueue.push(undefined); // cancelled
   await registered["claudeAccounts.accountSettings"]();
   assert.ok(!calls().includes("acct remove d@x.com"), "forget needs confirmation");
-  pickQueue.push(byAccount("d@x.com"), byLabel("Forget"));
-  warnQueue.push("Forget");
+  pickQueue.push(byAccount("d@x.com"), byLabel("Delete this account"));
+  warnQueue.push("Delete");
   await registered["claudeAccounts.accountSettings"]();
   assert.ok(calls().includes("acct remove d@x.com"), "forget after confirmation");
 

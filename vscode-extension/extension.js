@@ -92,7 +92,8 @@ function run(args, timeout = 60000, cmd = ACCT, extraEnv = {}) {
 async function acct(args, success) {
   const res = await run(args);
   const text = (res.ok ? res.stdout : res.stderr || res.stdout).trim().split("\n").filter(Boolean).pop() || "";
-  if (res.ok) vscode.window.showInformationMessage(`Claude: ${success || text}`);
+  if (res.ok && success === null) { /* the caller tells the user */ }
+  else if (res.ok) vscode.window.showInformationMessage(`Claude: ${success || text}`);
   else vscode.window.showWarningMessage(`Claude: ${text || "command failed"}`);
   render();
   return res.ok;
@@ -267,7 +268,7 @@ async function pick() {
     { label: "Auto-switch", kind: SEP },
     { label: `$(sync) Auto-switch is ${c.auto.enabled ? "ON" : "OFF"}`, description: `turn ${c.auto.enabled ? "off" : "on"}`, action: "auto" },
     { label: `$(dashboard) Switch when 5-hour or weekly usage reaches ${c.auto.threshold}%`, description: "change", action: "threshold" },
-    { label: "$(person) Per-account settings…", description: "own limit, keep out of auto-switch, forget", action: "account" },
+    { label: "$(person) Per-account settings…", description: "own limit, keep out of auto-switch, delete", action: "account" },
     { label: "Parallel accounts", kind: SEP },
     { label: "$(terminal) Run Claude in a new terminal as…", action: "terminal" },
     folder ? {
@@ -294,11 +295,26 @@ async function pick() {
   return switchTo(choice.row.name);
 }
 
+// Claude Code ties a chat to the account it ran on and does not send it with another one.
+// Its own way to go on with that chat is /fork, so offer that right after every switch.
+async function offerFork(text) {
+  const go = await vscode.window.showInformationMessage(
+    `Claude: ${text} To go on with an open chat on it, send /fork in that chat. New chats just work.`, "Copy /fork and go to chat");
+  if (!go) return;
+  await vscode.env.clipboard.writeText("/fork");
+  try {
+    await vscode.commands.executeCommand("claude-vscode.focus");
+  } catch (e) {
+    // no Claude panel here: /fork is on the clipboard anyway
+  }
+}
+
 async function switchTo(name) {
   const r = rows.find((x) => x.name === name);
   if (r && r.active) return vscode.window.showInformationMessage(`Claude: ${r.email} is already active.`);
-  const ok = await acct(["use", name], `switched to ${name}. The next message uses it; the chat continues.`);
-  if (ok) refresh("cached");
+  if (!(await acct(["use", name], null))) return;
+  refresh("cached");
+  offerFork(`switched to ${name}.`);
 }
 
 async function chooseAccount(title) {
@@ -359,7 +375,7 @@ async function accountSettings(name) {
     { label: off ? "$(circle-slash) Kept out of auto-switch" : "$(pass) Auto-switch may use it", description: off ? "allow again" : "keep it out", action: "toggle" },
     { label: "$(arrow-swap) Switch the main login to it", action: "switch" },
     { label: "$(terminal) Run Claude in a new terminal as it", action: "terminal" },
-    { label: "$(trash) Forget this account on this machine", action: "remove" },
+    { label: "$(trash) Delete this account from this machine", action: "remove" },
   ], { title: r.email });
   if (!choice) return;
   if (choice.action === "limit") {
@@ -374,9 +390,9 @@ async function accountSettings(name) {
     return runInTerminal(r.name);
   } else if (choice.action === "remove") {
     const sure = await vscode.window.showWarningMessage(
-      `Forget ${r.email} on this machine? Its saved login is deleted (a backup stays in ~/.claude/accounts/.backup). Nothing is logged out.`,
-      { modal: true }, "Forget");
-    if (sure === "Forget" && (await acct(["remove", r.name]))) refresh("cached");
+      `Delete ${r.email} from this machine? Its saved login is deleted (a backup stays in ~/.claude/accounts/.backup). Nothing is logged out.`,
+      { modal: true }, "Delete");
+    if (sure === "Delete" && (await acct(["remove", r.name]))) refresh("cached");
   }
 }
 
@@ -635,14 +651,17 @@ async function onPopupMessage(m) {
         m.on ? `Auto-switch may use ${short(m.name)} again.` : `Auto-switch skips ${short(m.name)}.`);
     case "switch":
       if (!known(m.name)) return;
-      if (await popupRun(["use", m.name], `Now using ${m.name}. The chat continues on it.`)) refresh("cached");
+      if (await popupRun(["use", m.name], `Now using ${m.name}.`)) {
+        refresh("cached");
+        offerFork(`now using ${m.name}.`);
+      }
       return;
     case "terminal":
       if (known(m.name)) runInTerminal(m.name);
       return;
     case "remove":
       if (!known(m.name)) return;
-      if (await popupRun(["remove", m.name], `Forgot ${m.name}. A backup is kept.`)) refresh("cached");
+      if (await popupRun(["remove", m.name], `Deleted ${m.name}. A backup is kept.`)) refresh("cached");
       return;
     case "map": {
       const folder = folderPath();
@@ -721,7 +740,7 @@ function activate(context) {
       const ev = readJSON(STATE).lastEvent;
       if (ev && ev.at > seenEventAt) {
         seenEventAt = ev.at;
-        vscode.window.showInformationMessage(`Claude auto-switch: ${short(ev.from)} ${ev.reason}, now using ${short(ev.to)}.`);
+        offerFork(`auto-switch, ${short(ev.from)} ${ev.reason}, now using ${short(ev.to)}.`);
         render();
       }
     }),

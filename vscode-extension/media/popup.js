@@ -9,7 +9,7 @@
 
   let state = null;
   let selected = null; // account name whose row is open
-  let confirming = null; // account name waiting for "Forget" confirmation
+  let confirming = null; // account name waiting for "Delete" confirmation
   let wrapperAsk = false;
   let customFor = null; // "*" (all accounts) or an account name: show the "other value" box
   let helpText = null;
@@ -83,14 +83,17 @@
     if (r.stale) chips.push(`<span class="chip off" title="Anthropic limited usage checks; these are the last numbers read">Last reading</span>`);
     const lp = limitFor(r.name);
     const body = r.error
-      ? `<div class="err-text">${esc(r.error)}. Log in to this account with /login, then it is saved again.</div>`
+      ? `<div class="err-text">${esc(String(r.error).replace(/ \(log in again.*\)$/, ""))}. Log in to it again with /login, or delete it here.</div>`
       : `<div class="gauges">${gauge("5-hour", r, "5h", lp)}${gauge("Weekly", r, "week", lp)}</div>`;
-    const canUse = !r.active && !r.session;
+    const canUse = !r.active && !r.session && !/log in again/.test(r.error || "");
+    const del = r.active || r.session ? "" : `<button class="icon-btn del" data-act="forget" data-name="${esc(r.name)}"
+            title="Delete this account" aria-label="Delete ${esc(r.email)}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>`;
     const confirm = confirming === r.name
-      ? `<div class="confirm">Forget ${esc(r.email)} on this machine? A backup is kept; nothing is logged out.
+      ? `<div class="confirm">Delete ${esc(r.email)} from this machine? A backup is kept; nothing is logged out.
            <span class="spacer"></span>
-           <button class="btn" data-act="forget-cancel">Keep it</button>
-           <button class="btn danger" data-act="forget-yes" data-name="${esc(r.name)}">Forget</button></div>`
+           <span class="confirm-btns"><button class="btn" data-act="forget-cancel">Keep it</button>
+           <button class="btn danger" data-act="forget-yes" data-name="${esc(r.name)}">Delete</button></span></div>`
       : "";
     return `<li class="acct${isSel ? " selected" : ""}${r.active ? " active" : ""}" data-name="${esc(r.name)}"
                tabindex="0" role="radio" aria-checked="${r.active}" aria-expanded="${isSel}">
@@ -98,7 +101,7 @@
         <div class="acct-top">
           <span class="email">${esc(r.email)}</span>
           ${r.plan ? `<span class="plan">${esc(r.plan)}</span>` : ""}
-          <span class="chips">${chips.join("")}</span>
+          <span class="chips">${chips.join("")}</span>${del}
         </div>
         ${body}
         <div class="actions">
@@ -106,8 +109,6 @@
             ${r.active ? `<span class="in-use-note">Claude uses this account now.</span>`
               : `<button class="btn primary" data-act="switch" data-name="${esc(r.name)}" ${canUse ? "" : "disabled"}>Use this account</button>`}
             <button class="btn" data-act="terminal" data-name="${esc(r.name)}">Open in a terminal</button>
-            <span class="spacer"></span>
-            ${confirming === r.name ? "" : `<button class="btn link" data-act="forget" data-name="${esc(r.name)}">Forget…</button>`}
           </div>
           <div class="action-row">
             <span class="setting">Switch away at
@@ -297,7 +298,7 @@
       case "switch": return send("switch", { name });
       case "terminal": return send("terminal", { name });
       case "acct-auto": return send("acctAuto", { name, on: el.getAttribute("aria-checked") !== "true" });
-      case "forget": confirming = name; return render();
+      case "forget": selected = confirming = name; return render(); // the question shows in the open row
       case "forget-cancel": confirming = null; return render();
       case "forget-yes": confirming = null; return send("remove", { name });
       case "wrapper":
