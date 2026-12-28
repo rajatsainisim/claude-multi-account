@@ -10,6 +10,7 @@ rm -fv "$HOME/.local/bin/claude-acct" "$HOME/.local/bin/claude-acct-status" "$HO
        "$HOME/.local/bin/claude-acct-wrapper"
 rm -rfv "$CLAUDE_DIR/skills/switch-account" "$CLAUDE_DIR/skills/usageall"
 python3 "$REPO/lib/config_merge.py" remove-hooks
+python3 "$REPO/lib/config_merge.py" remove-account-dialog-off
 python3 "$REPO/lib/config_merge.py" remove-vscode
 CODE_CLI="$(command -v code || ls -t "$HOME"/.vscode-server/cli/servers/*/server/bin/code-server 2>/dev/null | head -1 || true)"
 [ -n "$CODE_CLI" ] && "$CODE_CLI" --uninstall-extension claude-multi-account.claude-accounts >/dev/null 2>&1 \

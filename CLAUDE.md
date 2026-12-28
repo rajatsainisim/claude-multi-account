@@ -25,6 +25,9 @@ README.md explains every feature; `claude-acct help <topic>` is the reference.
    `claude-acct help` lists everything. Auto-switch (`claude-acct auto on`) and the panel wrapper
    (`claude-acct wrapper on`) stay off until the user turns them on. Do not turn them on yourself.
 
+Do not add `--no-account-dialog` unless the user asks for it: it turns off a Claude Code safety
+question (README, "Old sessions after a switch").
+
 ## Bringing accounts from another machine
 Offer the three ways from `claude-acct help move` and let the user pick: settings only (then
 /login per account; safest), logins in an encrypted file, or `claude-acct move <name> --to <host>`.

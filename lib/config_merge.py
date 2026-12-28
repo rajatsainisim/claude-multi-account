@@ -5,6 +5,8 @@
   config_merge.py remove-hooks    remove only our hooks
   config_merge.py add-vscode      add the VS Code tasks + shortcuts (Ctrl+Alt+A, Ctrl+Alt+Shift+A)
   config_merge.py remove-vscode   remove only those tasks + shortcuts
+  config_merge.py add-account-dialog-off     opt in: no "another account" question on old sessions
+  config_merge.py remove-account-dialog-off  bring the question back
 
 Every file that is changed is backed up first as <file>.bak-<timestamp>. Files that cannot be
 parsed as plain JSON (for example with // comments) are left alone and a manual snippet is printed.
@@ -127,6 +129,34 @@ def remove_hooks():
         print("  no claude-acct hooks found")
 
 
+DIALOG_ENV = "CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG"
+
+
+def add_account_dialog_off():
+    data, ok = read_json(SETTINGS, {})
+    if not ok:
+        sys.exit(f"! {SETTINGS} is not valid JSON; not touched. Fix it and run install again.")
+    env = data.setdefault("env", {})
+    if env.get(DIALOG_ENV) == "1":
+        print("  account dialog already off, settings.json not changed")
+        return
+    env[DIALOG_ENV] = "1"
+    write_json(SETTINGS, data)
+    print(f"  {DIALOG_ENV}=1 added to {SETTINGS} (backup kept)")
+
+
+def remove_account_dialog_off():
+    data, ok = read_json(SETTINGS, {})
+    if not ok or DIALOG_ENV not in data.get("env", {}):
+        print("  account dialog setting not present")
+        return
+    del data["env"][DIALOG_ENV]
+    if not data["env"]:
+        del data["env"]
+    write_json(SETTINGS, data)
+    print(f"  {DIALOG_ENV} removed from {SETTINGS} (backup kept)")
+
+
 def vscode_dirs():
     return [d for d in VSCODE_DIRS if d.is_dir()]
 
@@ -205,7 +235,9 @@ def remove_vscode():
 
 if __name__ == "__main__":
     actions = {"add-hooks": add_hooks, "remove-hooks": remove_hooks,
-               "add-vscode": add_vscode, "remove-vscode": remove_vscode}
+               "add-vscode": add_vscode, "remove-vscode": remove_vscode,
+               "add-account-dialog-off": add_account_dialog_off,
+               "remove-account-dialog-off": remove_account_dialog_off}
     if len(sys.argv) != 2 or sys.argv[1] not in actions:
         sys.exit(__doc__)
     actions[sys.argv[1]]()
