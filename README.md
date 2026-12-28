@@ -177,6 +177,22 @@ starts chats in the "default" permission mode (so `wrapper on` sets
 process tracking, telemetry and update check. `claude-acct wrapper off` removes exactly what was
 added. Reload VS Code windows after changing it.
 
+## Old sessions after a switch
+
+After a switch, a session started on the other account may refuse with "this session can't
+continue on your current sign-in". Claude Code does this itself, so that a conversation does not
+move to another account without your knowledge. Use **Continue in a copy** (`/fork`), or turn the
+question off:
+
+```bash
+./install.sh --no-account-dialog   # sets CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 in settings.json
+```
+
+Reload the VS Code window afterwards. With it off, a session's earlier messages go to whichever
+account is active, including one in another organization, whose admins may be able to read them.
+Auto-switch can do this without you noticing. To bring the question back:
+`python3 lib/config_merge.py remove-account-dialog-off`.
+
 ## Another machine: export, import, move
 
 Three ways; pick one each time.

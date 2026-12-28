@@ -2,6 +2,8 @@
 # Install the Claude multi-account setup for the current user. Safe to run again.
 #   ./install.sh             full install
 #   ./install.sh --no-vscode skip the VS Code tasks, shortcuts and status bar extension
+#   ./install.sh --no-account-dialog
+#                            also stop Claude Code asking before a session continues on another account
 # Never touches saved logins (~/.claude/accounts), credentials or unrelated settings.
 set -euo pipefail
 
@@ -10,7 +12,14 @@ BIN="$HOME/.local/bin"
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 VSCODE=1
-[ "${1:-}" = "--no-vscode" ] && VSCODE=0
+NO_DIALOG=0
+for arg in "$@"; do
+  case "$arg" in
+    --no-vscode) VSCODE=0 ;;
+    --no-account-dialog) NO_DIALOG=1 ;;
+    *) echo "unknown option: $arg"; exit 1 ;;
+  esac
+done
 
 command -v python3 >/dev/null || { echo "python3 is required (sudo apt install python3)"; exit 1; }
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' \
@@ -37,6 +46,7 @@ for s in switch-account usageall; do place "$REPO/skills/$s/SKILL.md" "$CLAUDE_D
 
 echo "3/6 Claude Code hooks (autosave + auto-switch)"
 python3 "$REPO/lib/config_merge.py" add-hooks
+if [ "$NO_DIALOG" = 1 ]; then python3 "$REPO/lib/config_merge.py" add-account-dialog-off; fi
 
 echo "4/6 VS Code tasks + Ctrl+Alt+Shift+A (Ctrl+Alt+A comes with the extension)"
 if [ "$VSCODE" = 1 ]; then python3 "$REPO/lib/config_merge.py" add-vscode; else echo "  skipped"; fi
